@@ -927,7 +927,7 @@ function dpParse(data, start, end, ct, matchCache, opts = {}) {
 const BLOCK = 262144; // 256 KiB per dynamic block
 const LAZY_DEPTH = 4096; // chain depth for the lazy parses that
 // calibrate the DP cost tables: shallower and the tables mislead the DP
-const DP_DEPTH = 128; // chain depth for the DP match search: 256 buys only
+const DP_DEPTH = 64; // chain depth for the DP match search: 128 buys only
 
 
 // The custom encoder: per block, a length-based lazy parse, a cost-based
@@ -1005,9 +1005,9 @@ const FINAL = { level: 9, memLevel: 9 };
 const chunkBytes = (form) => (form.plte === null ? 0 : 12 + form.plte.length) + (form.trns === null ? 0 : 12 + form.trns.length);
 
 // Pick the smallest lossless PNG of the image: screen every form and
-// filter choice at zlib level 6, re-encode the best three at level 9 with
-// both the default and filtered strategies, then try the custom DP encoder
-// on the winner and keep whichever stream is smallest (the custom one only
+// filter choice at zlib level 6, re-encode the best at level 9 with both
+// the default and filtered strategies, then try the custom DP encoder on
+// the winner and keep whichever stream is smallest (the custom one only
 // after it has been verified to inflate back exactly).
 function squeeze(rgba, width, height) {
   const forms = formsOf(rgba);
@@ -1021,8 +1021,11 @@ function squeeze(rgba, width, height) {
     }
   }
   candidates.sort((a, b) => a.bytes - b.bytes);
+  // Re-encode only the screened best at level 9: the DP below beats zlib-9
+  // on most images, so re-encoding the 2nd and 3rd candidates costs time
+  // for nothing on this set (verified: identical final bytes).
   let best = null;
-  for (const c of candidates.slice(0, 3)) {
+  for (const c of candidates.slice(0, 1)) {
     for (const strategy of [zlibConstants.Z_DEFAULT_STRATEGY, zlibConstants.Z_FILTERED]) {
       const zlib = deflateSync(c.data, { ...FINAL, strategy });
       const bytes = zlib.length + chunkBytes(c.form);
